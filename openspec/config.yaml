@@ -4,7 +4,7 @@ references:
   - { id: ratatoskr-workspace, remote: "git@github.com:po4yka/ratatoskr-workspace.git" }
 
 context: |
-  `ratatoskr-obsidian-plugin` — The Obsidian plugin of the `plugin` channel. It pairs as a registered device of kind `obsidian_plugin` and sends the file changes of one vault to `ratatoskr-notes` through Edge.
+  `ratatoskr-obsidian-plugin` — The Obsidian plugin of the `plugin` channel. It pairs as a registered device of kind `obsidian_plugin` and sends the file changes of one vault to `ratatoskr-notes` through Edge. It also applies the queued writes of Ratatoskr to the vault, through the vault API.
 
   Stack: TypeScript (strict), the Obsidian sample plugin layout, esbuild, Vitest, ESLint, openapi-typescript.
 

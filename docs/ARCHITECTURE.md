@@ -29,7 +29,8 @@ Obsidian vault API ──events──▶ batcher ──changes──▶ sync ─
 - A `create` and a `delete` with equal hashes within 3 seconds become one `renamed` change.
 - Paths are sent in Unicode NFC.
 - The device sequence increases by one per change. The plugin resends from the committed sequence.
-- When the vault already has a `sync` connection, the plugin shows status only and sends nothing.
+- When the vault already has a `sync` or a `cli` connection, the plugin shows status only. It sends
+  nothing and applies no write.
 - Each flush sends the changes first and then applies the device queue, in queue order. A write
   passes the path check and the base check before the plugin touches the file. A rename or a move
   uses `fileManager.renameFile`, so Obsidian updates the links. A delete goes to the trash of the

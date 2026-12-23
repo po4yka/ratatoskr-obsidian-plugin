@@ -7,7 +7,10 @@ the vault through Sync, and the plugin shows status only.
 
 - Development: `DEVELOPMENT.md`
 - Architecture: `docs/ARCHITECTURE.md`
-- Security: `SECURITY.md`
+- Requirements: `docs/REQUIREMENTS.md`
+- Tests: `docs/TESTING.md`
+- Security: `SECURITY.md` and `docs/THREAT_MODEL.md`
+- Decisions: `docs/adr/README.md`
 - License: `LICENSE`
 
 ## Install
@@ -70,7 +73,7 @@ the credential. `data.json` keeps only these fields:
 | `state.committedSequence` | The last sequence that Ratatoskr committed. |
 | `state.outbox` | The changes that Ratatoskr has not committed yet: paths, kinds, hashes, lengths and sequences. No file content. |
 | `state.known` | The path, SHA-256 and length of each file that Ratatoskr has. |
-| `state.blocked` | Why the plugin sends nothing: `sync`, `cli` or `channel_mismatch`, or `null`. |
+| `state.blocked` | Why the plugin sends nothing: `sync`, `cli`, `channel_mismatch` or `removed`, or `null`. |
 | `state.needsManifest` | `true` when the plugin must send a manifest before the next batch. |
 | `state.results` | The results of writes from Ratatoskr that did not reach Ratatoskr yet, by operation id: outcomes, paths of linking notes, and hashes. No file content. |
 
@@ -162,7 +165,7 @@ on. The plugin reads the queue and applies each write to the vault.
   | `create` | `vault.createBinary`. It creates the folder first when the folder does not exist. |
   | `update` | `vault.modifyBinary`. |
   | `rename`, `move` | `fileManager.renameFile`. Obsidian updates the links to the file by the settings of the vault, as for a rename that you make in Obsidian. |
-  | `delete` | `vault.trash` to the trash of the system, or to `.trash` in the vault. The plugin never deletes a file permanently. |
+  | `delete` | `vault.trash` to the trash of the system. The plugin never deletes a file permanently. |
   | `set_property` | `fileManager.processFrontMatter`. It sets one property to the value from Ratatoskr, or removes it. The keys `__proto__`, `constructor` and `prototype` give `failed` with `notes.write.unsafe_path`. |
 
   The plugin downloads the bytes of a write only after the base check, and it uses them only when
