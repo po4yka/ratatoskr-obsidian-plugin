@@ -5,7 +5,7 @@
 - The device secret, the session credential and the refresh token of the paired plugin.
 - The content of the vault.
 - The files of the vault, which Ratatoskr can change through the plugin when the write mode of the
-  connection is on (workspace change `add-notes-write-back`).
+  connection is on (`docs/specs/notes-write-delivery.md` of `ratatoskr-workspace`).
 
 ## Threats and controls
 

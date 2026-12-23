@@ -57,23 +57,10 @@ never open a real vault or the real Obsidian profile. A test reads an injected c
 clock. `tests/fixtures/spike-obsidian-1.14.4/` holds the event and credential recordings of the
 workspace spike, copied without change.
 
-## What a clone needs before you plan a change
+## After you clone
 
-A change is planned with OpenSpec, which is a CLI a clone installs for itself. Use the version
-`.github/workflows/openspec.yml` pins, so your terminal and the gate answer the same:
-
-```bash
-npm install --global @fission-ai/openspec@1.10.0
-```
-
-Cross-repository behaviour lives in a store, and registering one is per-machine state:
-
-```bash
-git clone git@github.com:po4yka/ratatoskr-workspace.git <path>
-openspec store register <path> --id ratatoskr-workspace
-```
-
-Set the hooks path once per clone:
+Turn on the pre-commit hook, which refuses a private key or a credential in a URL. Git cannot turn it on
+for you, so each clone does it once:
 
 ```bash
 git config core.hooksPath .githooks

@@ -1,7 +1,7 @@
 # Spike recordings of Obsidian 1.14.4
 
-`events.jsonl` and `credentials.json` are copies, without change, of the files in
-`ratatoskr-workspace/openspec/changes/add-notes-vault-connections/spike/obsidian-1.14.4/`
+`events.jsonl` and `credentials.json` are copies, without change, of the files in the
+[workspace spike](https://github.com/po4yka/ratatoskr-workspace/tree/238d0f1/openspec/changes/add-notes-vault-connections/spike/obsidian-1.14.4)
 (workspace commit `a17e4dfb03a7bb4b5e7529954cfc034c0569335a`). The workspace spike recorded them
 with a throwaway plugin in an isolated profile and a fixture vault. They contain no real secret.
 

@@ -1,12 +1,12 @@
 // The wire shapes of the notes routes that Edge forwards to `ratatoskr-notes`.
 //
 // The pinned Edge contract (`openapi/openapi.json`) does not describe the notes routes yet, so these
-// shapes are written by hand from the workspace change `add-notes-vault-connections`: design D5, the
-// spec `notes-device-channels`, and the routes of `ratatoskr-notes`: `services/notes/src/api/
-// connect.rs` (`ConnectRequest` and `ConnectAccepted`), `services/notes/src/channel.rs`
-// (`DeviceChange`) and its README section "Device channels". Replace them with generated types when
-// the contract carries the routes. The blob routes use the transfer shapes of the pinned contract.
-// The device queue of a write (workspace change `add-notes-write-back`, design D5) follows
+// shapes are written by hand from `docs/specs/notes-device-channels.md` of `ratatoskr-workspace` and
+// the routes of `ratatoskr-notes`: `services/notes/src/api/connect.rs` (`ConnectRequest` and
+// `ConnectAccepted`), `services/notes/src/channel.rs` (`DeviceChange`) and its README section "Device
+// channels". Replace them with generated types when the contract carries the routes. The
+// blob routes use the transfer shapes of the pinned contract.
+// The device queue of a write (`docs/specs/notes-write-delivery.md` there) follows
 // `services/notes/src/api/device_operations.rs`.
 import type { Change } from '../core/types';
 

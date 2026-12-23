@@ -2,9 +2,10 @@
 
 ## Context
 
-The plugin is the device side of the `plugin` channel of `ratatoskr-notes` (workspace changes
-`add-notes-vault-connections` and `add-notes-write-back`, design D5). It runs inside Obsidian. It
-talks only to Edge.
+The plugin is the device side of the `plugin` channel of `ratatoskr-notes` (specs
+`docs/specs/notes-device-channels.md` and `docs/specs/notes-write-delivery.md` of
+`ratatoskr-workspace`). It runs inside Obsidian. It talks only to Edge. The behaviour of the channel
+is in [specs/obsidian-plugin-channel.md](specs/obsidian-plugin-channel.md).
 
 ```text
 Obsidian vault API ──events──▶ batcher ──changes──▶ sync ──HTTPS──▶ Edge ──▶ ratatoskr-notes

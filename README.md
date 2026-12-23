@@ -8,6 +8,7 @@ the vault through Sync, and the plugin shows status only.
 - Development: `DEVELOPMENT.md`
 - Architecture: `docs/ARCHITECTURE.md`
 - Requirements: `docs/REQUIREMENTS.md`
+- Specs, the behaviour today: `docs/specs/`
 - Tests: `docs/TESTING.md`
 - Security: `SECURITY.md` and `docs/THREAT_MODEL.md`
 - Decisions: `docs/adr/README.md`

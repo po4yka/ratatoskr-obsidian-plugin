@@ -1,8 +1,8 @@
 # Requirements
 
-The requirements come from the workspace changes `add-notes-vault-connections` (spec
-`notes-device-channels`, design D5) and `add-notes-write-back` (spec `notes-write-delivery`, design D5
-and D6). This file lists the part that this repository owns.
+The requirements come from the specs `docs/specs/notes-device-channels.md` and
+`docs/specs/notes-write-delivery.md` of `ratatoskr-workspace`. This file lists the part that
+this repository owns.
 
 1. The plugin pairs through Platform device pairing as a registered device of kind
    `obsidian_plugin`.
