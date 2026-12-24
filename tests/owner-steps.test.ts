@@ -142,7 +142,9 @@ describe('the steps of the owner during a flush', () => {
 
     expect(plugin.core.status).toMatch(/^Not paired/);
   });
+});
 
+describe('Connect, and the waits that Unpair stops', () => {
   it('Connect waits for the running flush', async () => {
     const edge = new FakeEdge();
     const plugin = await start(edge);
