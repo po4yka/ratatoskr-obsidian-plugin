@@ -46,3 +46,25 @@ export const MISMATCH = {
   status: 409,
   body: { code: 'notes.channel_mismatch', message: 'Use Obsidian Sync to share a vault.', retryable: false },
 };
+
+/** Lets every step that waits for no held answer go on: the fakes answer within a few turns of the event loop. */
+export async function turns(): Promise<void> {
+  for (let turn = 0; turn < 20; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+/** Writes a note and gives its `modify` event to the core. */
+export async function edit(plugin: Running, note: { path: string; at: number }): Promise<void> {
+  plugin.vault.write(note.path, `${note.path} at ${note.at}\n`);
+  await plugin.core.accept({ name: 'modify', path: note.path, isFolder: false, at: note.at });
+}
+
+/** The sequence and the path of each change that reached Edge, one list for each batch. */
+export const sent = (edge: FakeEdge): (string | number)[][] => edge.batches.map((batch) => batch.flatMap((change) => [change.sequence, change.path]));
+
+/** The state of `data.json` after everything that waits is done. */
+export async function stored(plugin: Running): Promise<Record<string, unknown>> {
+  await turns();
+  return (await plugin.vault.loadData()) as Record<string, unknown>;
+}

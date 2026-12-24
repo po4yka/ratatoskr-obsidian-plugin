@@ -43,7 +43,7 @@ address, the plugin sends nothing to it, and it does not send the credential, th
 the device secret there. The status line asks you to pair again.
 
 To stop, select **Unpair** in the plugin settings. The plugin deletes the device credential from
-the app and forgets the connection. Then remove the device in Ratatoskr. To pause, turn off the
+the app and forgets the connection. It does not wait for a flush that runs: it stops it. Then remove the device in Ratatoskr. To pause, turn off the
 plugin.
 
 ## Where the credential is kept
@@ -87,7 +87,7 @@ for a request with a credential. The transport is different on each platform:
 |---|---|---|---|
 | Desktop, with `process.getBuiltinModule` (Node 20.16 or later) | The Node `http` and `https` clients. | Not followed. A 3xx answer is refused, and nothing goes to the new address. | The answer body stops at 8 MiB, and at 64 MiB for the bytes of a write. A request stops after 30 s without data, and after 60 s in total. |
 | Desktop, without `process.getBuiltinModule` | None. The plugin sends no request, the pairing included, and reads no file for a manifest. The status line asks you to update Obsidian. | Not applicable. | Not applicable. |
-| Mobile | Obsidian `requestUrl`, the only transport that the app has. | Followed. `requestUrl` does not report the final address, so the plugin cannot refuse a redirect, and a request with a credential goes to the address of the redirect. | The limits of `requestUrl`. The plugin refuses the bytes of a write over 64 MiB, by the length header first. |
+| Mobile | Obsidian `requestUrl`, the only transport that the app has. | Followed. `requestUrl` does not report the final address, so the plugin cannot refuse a redirect, and a request with a credential goes to the address of the redirect. | The plugin stops waiting for an answer after 60 s, but it cannot stop the request itself. It refuses the bytes of a write over 64 MiB, by the length header first. |
 
 It sends:
 
@@ -115,6 +115,7 @@ How the plugin makes the changes:
 - The device sequence increases by one for each change. After a restart or a time offline, the
   plugin sends again from the last sequence that Ratatoskr committed.
 - When the plugin cannot prove that it saw each change, it sends a manifest again.
+- One flush runs at a time. When a flush takes longer than 5 seconds, the next one starts after it.
 
 How the plugin sends the bytes:
 

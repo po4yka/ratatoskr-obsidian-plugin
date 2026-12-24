@@ -49,6 +49,7 @@ type Route = (request: HttpRequest, body: Record<string, unknown>) => HttpRespon
 export class FakeEdge {
   readonly requests: HttpRequest[] = [];
   readonly routes = new Map<string, Route>();
+  readonly #held = new Map<string, Promise<void>>();
 
   constructor() {
     this.routes.set('POST /v1/devices/pair', () => ({ status: 201, body: { ...PAIRED } }));
@@ -81,6 +82,13 @@ export class FakeEdge {
   /** Answers one route with a fixed response. */
   answer(route: string, response: HttpResponse): void {
     this.routes.set(route, () => response);
+  }
+
+  /** Holds back the answer to the next request of `route` until the test calls the returned function. */
+  hold(route: string): () => void {
+    let release: () => void = () => undefined;
+    this.#held.set(route, new Promise((resolve) => (release = resolve)));
+    return release;
   }
 
   /**
@@ -120,7 +128,11 @@ export class FakeEdge {
 
   readonly transport: Transport = async (request) => {
     this.requests.push(request);
-    const route = this.routes.get(`${request.method} ${routeOf(request.path)}`);
+    const name = `${request.method} ${routeOf(request.path)}`;
+    const held = this.#held.get(name);
+    this.#held.delete(name);
+    await held;
+    const route = this.routes.get(name);
     if (route === undefined) {
       return { status: 404, body: { code: 'edge.route_not_found', message: 'No route.', retryable: false } };
     }

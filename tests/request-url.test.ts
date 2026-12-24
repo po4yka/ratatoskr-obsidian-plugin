@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HttpRequest } from '../src/api/http';
 import { requestUrlTransport, type RequestUrl } from '../src/api/request-url';
 
@@ -31,6 +31,10 @@ function answering(size: number, header = String(size)): { requestUrl: RequestUr
   return { requestUrl, read: () => read };
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('the limits of the mobile transport', () => {
   it('a file answer may pass 8 MiB and stops at 64 MiB', async () => {
     expect(await outcomeOf(answering(8 * MIB + 1).requestUrl)).toBe(8 * MIB + 1);
@@ -42,5 +46,25 @@ describe('the limits of the mobile transport', () => {
 
     expect(String(await outcomeOf(large.requestUrl))).toMatch(/64 MiB/);
     expect(large.read()).toBe(false);
+  });
+
+  it('a request without an answer ends after 60 seconds', async () => {
+    vi.useFakeTimers();
+    let ended: unknown = null;
+    void outcomeOf(() => new Promise(() => undefined)).then((outcome) => (ended = outcome));
+
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(ended).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(ended).toMatch(/in time/);
+  });
+
+  it('an answer leaves no timer behind', async () => {
+    vi.useFakeTimers();
+
+    await outcomeOf(answering(1).requestUrl);
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

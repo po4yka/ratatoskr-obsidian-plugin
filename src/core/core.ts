@@ -1,15 +1,15 @@
 import { EdgeClient } from '../api/edge';
 import type { Transport } from '../api/http';
-import { MAX_BATCH_CHANGES } from '../api/notes';
-import { Batcher, DeviceSequence } from './batcher';
 import { Channel, StaleBytesError } from './channel';
 import { connectVault, isConnectionGone, stopReason } from './connect';
 import { chooseCredentialStore } from './credential-store';
 import type { CoreOptions } from './options';
+import { Outbox } from './outbox';
 import { DeviceSession } from './session';
 import { loadState, type PluginState } from './state';
 import { statusText } from './status';
-import type { VaultEvent } from './types';
+import { Steps } from './steps';
+import type { VaultEvent, VaultReader } from './types';
 
 export type { CoreOptions } from './options';
 export type { VaultReader } from './types';
@@ -20,25 +20,34 @@ export class RatatoskrCore {
   readonly #edge: EdgeClient;
   readonly #session: DeviceSession;
   readonly #state: PluginState;
-  readonly #sequence: DeviceSequence;
-  readonly #batcher: Batcher;
+  readonly #outbox: Outbox;
+  /** `flush`, `connect`, `pair` and `unpair`: at most one of them runs. */
+  readonly #steps = new Steps();
+  /** The vault for a manifest. A stopped step does not hash the rest of it. */
+  readonly #vault: VaultReader;
   #channel: Channel | null = null;
   #error: string | null = null;
-  /** The events run one after the other, in the order that the vault reported them. */
-  #events: Promise<void> = Promise.resolve();
+  /** The flush that waits for its turn. Every trigger until then joins it, with its later clock. */
+  #waitingFlush: Promise<void> | null = null;
+  #flushAt = 0;
 
   private constructor(options: CoreOptions, state: PluginState) {
     this.#options = options;
-    this.#edge = new EdgeClient(options.transport ?? refuseEveryRequest);
+    const transport = options.transport ?? refuseEveryRequest;
+    this.#edge = new EdgeClient((request) => this.#steps.wait(() => transport(request)));
+    const { vault } = options;
+    this.#vault = {
+      facts: (path) => this.#steps.wait(() => vault.facts(path)),
+      read: (path) => vault.read(path),
+      list: () => vault.list(),
+    };
     this.#session = new DeviceSession({
       edge: this.#edge,
       store: chooseCredentialStore(options.credentials),
       currentOrigin: options.edgeOrigin,
     });
     this.#state = state;
-    this.#sequence = new DeviceSequence(state.nextSequence);
-    const known = new Map(Object.entries(state.known));
-    this.#batcher = new Batcher({ facts: (path) => options.vault.facts(path), sequence: this.#sequence, known });
+    this.#outbox = new Outbox(state, vault);
   }
 
   /**
@@ -60,53 +69,70 @@ export class RatatoskrCore {
     return statusText({ ...facts, state: this.#state, error: this.#error });
   }
 
-  /** Pairs as a new device. A connection of an earlier device is not used again. */
-  async pair(code: string): Promise<void> {
-    await this.#session.pair({ code, deviceName: this.#options.deviceName });
-    Object.assign(this.#state, { connectionId: null, blocked: null, outbox: [] });
-    this.#channel = null;
-    await this.#save();
+  /**
+   * Pairs as a new device. A connection of an earlier device is not used again. No other step stops
+   * a pairing, because its code works once and a lost answer would lose the credential.
+   */
+  pair(code: string): Promise<void> {
+    this.#steps.stop();
+    return this.#steps.add(async () => {
+      await this.#session.pair({ code, deviceName: this.#options.deviceName });
+      Object.assign(this.#state, { connectionId: null, blocked: null, outbox: [] });
+      this.#channel = null;
+      await this.#save();
+    }, 'whole');
   }
 
   /** Forgets the device credential and the connection of this device. */
-  async unpair(): Promise<void> {
-    this.#session.forget();
-    Object.assign(this.#state, { connectionId: null, blocked: null, outbox: [], needsManifest: false });
-    this.#channel = null;
-    this.#error = null;
-    await this.#save();
+  unpair(): Promise<void> {
+    this.#steps.stop();
+    return this.#steps.add(async () => {
+      this.#session.forget();
+      Object.assign(this.#state, { connectionId: null, blocked: null, outbox: [], needsManifest: false });
+      this.#channel = null;
+      this.#error = null;
+      await this.#save();
+    }, 'whole');
   }
 
   /** Connects the vault with `channel = plugin`, or becomes status-only when another channel has it. */
-  async connect(): Promise<void> {
-    await this.#connectVault();
-    await this.#save();
-    await this.#run(() => this.#reconcileIfNeeded());
+  connect(): Promise<void> {
+    return this.#steps.add(async () => {
+      await this.#connectVault();
+      await this.#save();
+      await this.#run(() => this.#reconcileIfNeeded());
+    }, 'stoppable');
+  }
+
+  /** Ends the core with the plugin. A new core can open on the same data, so this one writes nothing more. */
+  close(): void {
+    this.#steps.stop();
   }
 
   /** Queues one vault event behind the earlier ones. It never rejects. */
   accept(event: VaultEvent): Promise<void> {
-    this.#events = this.#events.then(async () => {
-      if (this.#state.blocked !== null) {
-        return;
-      }
-      try {
-        await this.#batcher.accept(event);
-      } catch {
-        // The file is gone or cannot be read. Only a manifest can describe the vault now.
-        this.#state.needsManifest = true;
-      }
-    });
-    return this.#events;
+    return this.#outbox.accept(event);
   }
 
-  /** Releases the ready changes and sends the outbox. `now` is the injected clock. */
-  async flush(now: number): Promise<void> {
-    await this.#events;
+  /**
+   * Releases the ready changes, sends the outbox and applies the device queue. `now` is the injected
+   * clock. The app does not wait for the earlier call, so at most one flush runs and one waits.
+   */
+  flush(now: number): Promise<void> {
+    this.#flushAt = now;
+    this.#waitingFlush ??= this.#steps.add(() => {
+      this.#waitingFlush = null;
+      return this.#flush(this.#flushAt);
+    }, 'stoppable');
+    return this.#waitingFlush;
+  }
+
+  async #flush(now: number): Promise<void> {
+    await this.#steps.wait(() => this.#outbox.events);
     if (this.#state.blocked !== null) {
       return;
     }
-    this.#state.outbox.push(...this.#batcher.take(now));
+    this.#outbox.release(now);
     await this.#run(async () => {
       try {
         await this.#reconcileIfNeeded();
@@ -140,9 +166,7 @@ export class RatatoskrCore {
 
   #adopt(connectionId: string): void {
     if (connectionId !== this.#state.connectionId) {
-      // Notes starts the device sequence of a new connection at 0.
-      this.#commit(0);
-      this.#sequence.resume(0);
+      this.#outbox.restart();
     }
     Object.assign(this.#state, { connectionId, blocked: null, needsManifest: true });
     this.#channel = null;
@@ -156,48 +180,23 @@ export class RatatoskrCore {
       return null;
     }
     const app = this.#options.app;
-    const writes = app === undefined ? undefined : { app, changed: (event: VaultEvent) => this.accept(event), results: this.#state.results };
-    this.#channel ??= new Channel({ edge: this.#edge, session: this.#session, vault: this.#options.vault, connectionId, writes });
+    const writes = app === undefined ? undefined : { app, changed: (event: VaultEvent) => this.#steps.wait(() => this.accept(event)), results: this.#state.results };
+    this.#channel ??= new Channel({ edge: this.#edge, session: this.#session, vault: this.#vault, connectionId, writes });
     return this.#channel;
   }
 
   async #sendOutbox(): Promise<void> {
-    const channel = this.#currentChannel();
-    while (channel !== null && this.#state.blocked === null && this.#state.outbox.length > 0) {
-      await this.#sendBatch(channel);
-    }
-  }
-
-  async #sendBatch(channel: Channel): Promise<void> {
-    const changes = this.#state.outbox.slice(0, MAX_BATCH_CHANGES);
-    const outcome = await channel.send(changes);
-    if (outcome.kind === 'mismatch') {
+    const channel = this.#state.blocked === null ? this.#currentChannel() : null;
+    if (channel !== null && (await this.#outbox.send(channel)) === 'mismatch') {
       this.#stop('channel_mismatch');
-      return;
-    }
-    const waiting = this.#state.outbox.length;
-    this.#commit(outcome.committed);
-    // A gap, or a committed sequence that this device never gave: the plugin lost changes.
-    if (outcome.kind === 'gap' || outcome.committed >= this.#sequence.next) {
-      this.#state.needsManifest = true;
-      await this.#reconcileIfNeeded();
-    } else if (this.#state.outbox.length === waiting) {
-      throw new Error('the notes service committed no change of the batch');
     }
   }
 
   async #reconcileIfNeeded(): Promise<void> {
-    const channel = this.#currentChannel();
-    if (channel === null || !this.#state.needsManifest || this.#state.blocked !== null) {
-      return;
+    const channel = this.#state.blocked === null ? this.#currentChannel() : null;
+    if (channel !== null) {
+      await this.#outbox.reconcileIfNeeded(channel);
     }
-    const answer = await channel.reconcile();
-    this.#batcher.replaceKnown(answer.known);
-    this.#commit(Math.max(this.#state.committedSequence, answer.committed ?? 0));
-    // The manifest describes the vault now, so the changes that wait are already in it.
-    this.#state.outbox = [];
-    this.#sequence.resume(this.#state.committedSequence);
-    this.#state.needsManifest = false;
   }
 
   /** A channel mismatch or a removal by the owner, on any route: stop sending until the owner acts. */
@@ -207,17 +206,15 @@ export class RatatoskrCore {
     }
   }
 
-  #commit(committed: number): void {
-    this.#state.committedSequence = committed;
-    this.#state.outbox = this.#state.outbox.filter((change) => change.sequence > committed);
-  }
-
-  /** Runs a step, keeps its failure for the status line, and saves the state in every case. */
+  /** Runs a part of a step, keeps its failure for the status line, and saves the state. A stopped step does neither. */
   async #run(step: () => Promise<void>): Promise<void> {
     try {
       await step();
       this.#error = null;
     } catch (error) {
+      if (this.#steps.stopped) {
+        return;
+      }
       if (error instanceof StaleBytesError) {
         this.#state.needsManifest = true;
       }
@@ -229,8 +226,10 @@ export class RatatoskrCore {
   }
 
   async #save(): Promise<void> {
-    this.#state.nextSequence = this.#sequence.next;
-    this.#state.known = Object.fromEntries(this.#batcher.known);
+    if (this.#steps.stopped) {
+      return;
+    }
+    this.#outbox.record();
     await this.#options.host.saveData(this.#state);
   }
 }

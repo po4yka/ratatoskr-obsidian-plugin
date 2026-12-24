@@ -22,6 +22,22 @@ Tests: `tests/batcher.test.ts`, `tests/sync-order.test.ts`.
 
 Tests: `tests/apply-operation.test.ts`, `tests/apply-rewrites.test.ts`, `tests/apply-retry.test.ts`.
 
+## One step at a time
+
+Four steps change the connection, the device sequence and the outbox: the flush, **Connect**, **Pair** and **Unpair**. At most one of them runs, in the order in which they were asked for.
+
+- **Flush.** A flush sends a manifest when one is necessary, then the outbox, and then applies the device queue. The plugin asks for one at its start and every 5 seconds, and does not wait for the earlier one. While a flush runs, all further triggers become one flush, which runs after it with the clock of the last trigger. So a change is never in two flushes, and a change that became ready during a flush goes out in the next one.
+- **Connect** waits for the running flush. It never stops it, because the connection can stay the same: a batch that was cut off could still commit its sequences after the new manifest named the one to continue from.
+- **Pair and Unpair** stop a flush and a Connect that run or wait. A stopped step gives up its request at once, and nothing reads the late answer. It saves nothing. Only after its end does the Pair or the Unpair change the state, so an answer for an earlier connection commits no sequence, clears no outbox and saves no state of a later one. A write from Ratatoskr that the plugin already applies to a file is finished first, and its result is kept.
+- **A pairing is never stopped,** because its code works once. An Unpair during a pairing waits for its answer and then forgets the new credential.
+- **A pairing that fails** keeps the connection. The next flush sends the stopped batch again with the same sequences.
+- **The end of the plugin** stops the flush in the same way, because the next start opens the same `data.json`. The answer of that flush is not needed: the next start sends a manifest.
+- A vault event waits for no step. When its file cannot be read while a manifest is on its way, the next flush sends another manifest.
+
+Each request has a time limit, so a request without an answer fails its flush, and the next flush sends the same changes again with the same sequences. On desktop the limits are 60 seconds in total and 30 seconds without data. On mobile the limit is 60 seconds in total. Mobile cannot stop the request itself, so the plugin drops its late answer. The limit is for one request: a flush with many uploads can take longer. The local calls of the vault API have no time limit.
+
+Tests: `tests/one-flush.test.ts`, `tests/owner-steps.test.ts`, `tests/transport-limits.test.ts`, `tests/request-url.test.ts`.
+
 ## Credential
 
 The device credential and the refresh token never enter the vault folder, `data.json` included. The plugin uses the first store that the app has:

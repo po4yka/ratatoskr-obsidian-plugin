@@ -39,6 +39,11 @@ export default class RatatoskrPlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => void this.#start());
   }
 
+  /** The interval ends with the plugin, but a flush can wait for Edge. The next start opens a new core. */
+  override onunload(): void {
+    this.core?.close();
+  }
+
   async saveSettings(settings: Settings): Promise<void> {
     try {
       edgeOrigin(settings.edgeUrl);
