@@ -25,9 +25,11 @@ Baseline:
   the owner to update Obsidian. It does not use `requestUrl` or `window.require` on desktop.
 - On mobile, the only transport is Obsidian `requestUrl`. It follows a redirect and does not report
   the final address, so a redirect from the Edge address can send a credential to another address.
-  The plugin cannot refuse this on mobile. It refuses the bytes of a write over 64 MiB there too.
+  The plugin cannot refuse this on mobile. It refuses the bytes of a write over 64 MiB there too,
+  and it drops an answer that takes longer than 60 s.
 - A renewal changes only the session credential, the refresh token and their expiry times. **Unpair**
-  deletes the device credential from the app.
+  deletes the device credential from the app. It first stops the step that waits for Edge, so a late
+  answer cannot store a credential again.
 - Ratatoskr can change the vault through the plugin only while the write mode of the connection is
   on. The plugin applies a write only when the local file has the base hash of the write, so it
   never replaces a local edit that Ratatoskr did not see. It refuses, before any vault call, a path

@@ -22,12 +22,28 @@ export function requestUrlTransport(requestUrl: RequestUrl): Transport {
   return async (request): Promise<HttpResponse> => {
     const origin = edgeOrigin(request.origin);
     const body = typeof request.body === 'string' || request.body === undefined ? request.body : request.body.slice().buffer;
-    const response = await requestUrl({ url: `${origin}${request.path}`, method: request.method, headers: { ...request.headers }, ...(body === undefined ? {} : { body }), throw: false });
+    const response = await inTime(requestUrl({ url: `${origin}${request.path}`, method: request.method, headers: { ...request.headers }, ...(body === undefined ? {} : { body }), throw: false }));
     if (request.answer === 'bytes' && response.status >= 200 && response.status < 300) {
       return { status: response.status, body: null, bytes: fileBytes(response) };
     }
     return { status: response.status, body: parseJson(response.text) };
   };
+}
+
+/**
+ * The answer, or a failure after the 60 seconds of the desktop transport. `requestUrl` has no time
+ * limit of its own to set, and no way to stop a request: a late answer is dropped.
+ */
+async function inTime<T>(answer: Promise<T>): Promise<T> {
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    deadline = setTimeout(() => reject(new Error('Edge did not answer in time')), TRANSPORT_LIMITS.deadlineMs);
+  });
+  try {
+    return await Promise.race([answer, late]);
+  } finally {
+    clearTimeout(deadline);
+  }
 }
 
 /**
